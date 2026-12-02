@@ -19,6 +19,15 @@ local xpRateTicker
 local timeToLevelFormatter = CreateAndInitFromMixin(SecondsFormatterMixin, 0, SecondsFormatter.Abbreviation.Truncate)
 local questFillAtlasInfo
 local defaultFillColor = "FFDBA540"
+-- Forever uses the Classic Era XP curve. Each entry is the XP to advance from that level.
+local xpForNextLevel = {
+    400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600,
+    8800, 10100, 11400, 12900, 14400, 16000, 17700, 19400, 21300, 23200,
+    25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400,
+    50800, 54500, 58600, 62800, 67100, 71600, 76100, 80800, 85700, 90700,
+    95800, 101000, 106300, 111800, 117500, 123200, 129100, 135100, 141200, 147500,
+    153900, 160400, 167100, 173900, 180800, 187900, 195000, 202300, 209800,
+}
 local setupControlInitializers
 local welcomePopup
 
@@ -124,14 +133,31 @@ local function GetXPToNextLevel(tracker)
         or (tracker.IsCapped and tracker:IsCapped()) then
         return nil
     end
-    return math.max(0, maximum - UnitXP("player"))
+    return math.max(0, maximum - UnitXP("player")), maximum
 end
 
-local function GetFormattedRestedXP()
+local function GetRestedXP()
     local restedXP = GetXPExhaustion()
     if restedXP and restedXP > 0 then
-        return BreakUpLargeNumbers(restedXP)
+        return restedXP
     end
+end
+
+local function GetRestedXPPercent(restedXP, remainingXP, currentLevelXP)
+    local currentLevelRestedXP = math.min(restedXP, remainingXP)
+    local levelsCovered = currentLevelRestedXP / currentLevelXP
+    restedXP = restedXP - currentLevelRestedXP
+
+    for level = UnitLevel("player") + 1, #xpForNextLevel do
+        if restedXP <= 0 then break end
+
+        local levelXP = xpForNextLevel[level]
+        local coveredXP = math.min(restedXP, levelXP)
+        levelsCovered = levelsCovered + coveredXP / levelXP
+        restedXP = restedXP - coveredXP
+    end
+
+    return math.floor(levelsCovered * 100 + 0.5)
 end
 
 local function RecordSessionXP()
@@ -194,9 +220,9 @@ local function UpdateXPBarText(tracker, hovering)
     local text = ("%s  -  %s XP to level  -  %s quest XP"):format(
         XP_STATUS_BAR_TEXT:format(UnitXP("player"), UnitXPMax("player")),
         BreakUpLargeNumbers(remaining), BreakUpLargeNumbers(readyXP + inProgressXP))
-    local restedXP = GetFormattedRestedXP()
+    local restedXP = GetRestedXP()
     if restedXP then
-        text = text .. "  -  " .. restedXP .. " rested XP"
+        text = text .. "  -  " .. BreakUpLargeNumbers(restedXP) .. " rested XP"
     end
     if hovering == nil then
         hovering = tracker:IsMouseMotionFocus()
@@ -207,10 +233,12 @@ local function UpdateXPBarText(tracker, hovering)
     tracker:SetBarText(text)
 end
 
-local function AddRestedXPToTooltip(tooltip)
-    local restedXP = GetFormattedRestedXP()
+local function AddRestedXPToTooltip(tooltip, remainingXP, currentLevelXP)
+    local restedXP = GetRestedXP()
     if not restedXP then return end
 
+    local restedText = ("%s XP (%d%%)"):format(
+        BreakUpLargeNumbers(restedXP), GetRestedXPPercent(restedXP, remainingXP, currentLevelXP))
     local restState, restName, restMultiplier = GetRestState()
     if tooltip.GetLeftLine and restState and restName and restMultiplier then
         local nativeText = EXHAUST_TOOLTIP1:format(restName, restMultiplier * 100)
@@ -221,21 +249,21 @@ local function AddRestedXPToTooltip(tooltip)
                 if restState == 1 and heading and heading:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") == restName then
                     nativeText = description
                 end
-                line:SetText(("|cffffd200Rested XP:|r %s XP\n%s"):format(restedXP, nativeText))
+                line:SetText(("|cffffd200Rested XP:|r %s\n%s"):format(restedText, nativeText))
                 return
             end
         end
     end
 
-    tooltip:AddDoubleLine("Rested XP", restedXP .. " XP", 1, 0.82, 0, 1, 1, 1)
+    tooltip:AddDoubleLine("Rested XP", restedText, 1, 0.82, 0, 1, 1, 1)
 end
 
 local function AppendQuestXPDetails(tracker)
     local tooltip = GetAppropriateTooltip()
-    local remaining = GetXPToNextLevel(tracker)
+    local remaining, currentLevelXP = GetXPToNextLevel(tracker)
     if not remaining or not tooltip:IsShown() then return end
 
-    AddRestedXPToTooltip(tooltip)
+    AddRestedXPToTooltip(tooltip, remaining, currentLevelXP)
     GameTooltip_AddBlankLineToTooltip(tooltip)
     GameTooltip_AddNormalLine(tooltip, ForeverQuestXPDB.trackedOnly and "Tracked quests" or "Quest XP")
     tooltip:AddDoubleLine("Ready to turn in", BreakUpLargeNumbers(readyXP) .. " XP", 1, 0.82, 0, 1, 1, 1)

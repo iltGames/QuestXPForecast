@@ -1,1 +1,1 @@
-Opening the Character pane no longer reveals the XP bar text by itself. Hovering over the bar and the always-show text settings still work.
+The XP bar tooltip now shows how much of the current and upcoming levels your rested XP covers, using each level's XP requirement.
