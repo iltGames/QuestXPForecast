@@ -295,6 +295,12 @@ local function UpdateXPBarTextVisibility(tracker)
 end
 
 local function HookXPBarTextAndTooltip(tracker)
+    -- Zone refreshes can write the default label directly from Update.
+    if tracker.Update then
+        hooksecurefunc(tracker, "Update", function(self)
+            UpdateXPBarText(self)
+        end)
+    end
     hooksecurefunc(tracker, "UpdateCurrentText", UpdateXPBarText)
     tracker:HookScript("OnLeave", function(self)
         UpdateXPBarText(self, false)

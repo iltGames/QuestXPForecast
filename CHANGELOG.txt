@@ -1,1 +1,1 @@
-The XP bar tooltip now shows how much of the current and upcoming levels your rested XP covers, using each level's XP requirement.
+The XP bar keeps its forecast and XP/hr text when you enter a new zone or subzone while hovering over it.
